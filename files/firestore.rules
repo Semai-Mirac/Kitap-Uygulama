@@ -1,0 +1,17 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    match /users/{uid} {
+      allow read: if request.auth != null;
+      allow write: if request.auth.uid == uid;
+      match /friends/{f} { allow read, write: if request.auth.uid == uid; }
+      match /books/{id} {
+        allow write: if request.auth.uid == uid;
+        allow read: if request.auth.uid == uid
+          || resource.data.visibility == 'public'
+          || (resource.data.visibility == 'friends'
+              && exists(/databases/$(db)/documents/users/$(uid)/friends/$(request.auth.uid)));
+      }
+    }
+  }
+}
