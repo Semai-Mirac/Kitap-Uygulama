@@ -1,0 +1,109 @@
+# ---------------------------------------------------------------
+# Bir Kitap Bir Ben — Flutter (Android / iOS) + Firebase
+# ---------------------------------------------------------------
+
+# --- Dart / Flutter araç çıktıları ---
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/
+coverage/
+**/doc/api/
+*.lcov
+
+# Eski düzenden kalabilecek artıklar
+files/.dart_tool/
+files/.flutter-plugins-dependencies
+
+# --- IDE / editör ---
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+!.vscode/extensions.json
+*.code-workspace
+.history/
+.atom/
+.antigravity/
+
+# --- İşletim sistemi ---
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.log
+
+# --- Android ---
+android/.gradle/
+android/captures/
+android/local.properties
+android/key.properties
+android/app/debug
+android/app/profile
+android/app/release
+android/**/gradle-wrapper.jar
+android/gradlew
+android/gradlew.bat
+android/app/.cxx/
+**/GeneratedPluginRegistrant.java
+*.jks
+*.keystore
+!debug.keystore
+
+# --- iOS / Xcode ---
+ios/Pods/
+ios/.symlinks/
+ios/Flutter/App.framework
+ios/Flutter/Flutter.framework
+ios/Flutter/Flutter.podspec
+ios/Flutter/Generated.xcconfig
+ios/Flutter/ephemeral/
+ios/Flutter/app.flx
+ios/Flutter/app.zip
+ios/Flutter/flutter_assets/
+ios/Flutter/flutter_export_environment.sh
+ios/ServiceDefinitions.json
+ios/Runner/GeneratedPluginRegistrant.*
+**/xcuserdata/
+**/DerivedData/
+*.mode1v3
+*.mode2v3
+*.perspectivev3
+*.pbxuser
+!default.mode1v3
+!default.mode2v3
+!default.pbxuser
+!default.perspectivev3
+*.p12
+*.mobileprovision
+*.cer
+
+# --- Symbolication / obfuscation ---
+app.*.symbols
+app.*.map.json
+android/app/debug-info/
+
+# --- Hassas yerel dosyalar ---
+.env
+.env.*
+*.env
+secrets/
+service-account*.json
+*-firebase-adminsdk-*.json
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+
+# --- Firebase istemci yapılandırmaları (isteğe bağlı) ---
+# Bu dosyalar gizli anahtar DEĞİLDİR (güvenlik Firestore kuralları + App
+# Check ile sağlanır) ve CI derlemesi için genellikle repoda tutulur.
+# Repo herkese açıksa ve yine de dışarıda tutmak isterseniz yorumu kaldırın:
+# lib/firebase_options.dart
+# android/app/google-services.json
+# ios/Runner/GoogleService-Info.plist
+# ios/firebase_app_id_file.json

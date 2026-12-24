@@ -1,0 +1,32 @@
+name: bir_kitap_bir_ben
+description: Okuduğun kitapları kaydet, puanla, hislerini yaz.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  # pubspec.lock zaten Dart >=3.9.0 / Flutter >=3.35.0 gerektiriyor;
+  # alt sınır bununla hizalandı.
+  sdk: ^3.9.0
+  flutter: ">=3.35.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  firebase_core: ^3.6.0
+  firebase_auth: ^5.3.1
+  cloud_firestore: ^5.4.4
+  # DİKKAT: 7.x'e yükseltme API kırar (GoogleSignIn().signIn() / accessToken
+  # kaldırıldı). services.dart güncellenmeden ^7 yapmayın.
+  google_sign_in: ^6.2.2
+  google_fonts: ^6.2.1
+  http: ^1.2.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
