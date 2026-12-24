@@ -27,6 +27,46 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  # Simge ve açılış ekranı üretimi yapılacağı zaman yorumu kaldırıp çalıştırın:
+  # flutter_launcher_icons: ^0.14.3
+  # flutter_native_splash: ^2.4.4
 
 flutter:
   uses-material-design: true
+  # Görseller hazır olduğunda açın:
+  # assets:
+  #   - assets/branding/
+
+# ---------------------------------------------------------------------------
+# Uygulama Simgesi Taslağı (`dart run flutter_launcher_icons`)
+# Gerekli dosyalar:
+#   - assets/branding/app_icon.png            (1024x1024, #121A14 zemin + #C9A45C ayraç/kitap)
+#   - assets/branding/app_icon_foreground.png (1024x1024, şeffaf zemin üzerinde altın amblem)
+# ---------------------------------------------------------------------------
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/branding/app_icon.png"
+  adaptive_icon_background: "#121A14"
+  adaptive_icon_foreground: "assets/branding/app_icon_foreground.png"
+  remove_alpha_ios: true
+  min_sdk_android: 23
+
+# ---------------------------------------------------------------------------
+# Yerel Açılış Ekranı Taslağı (`dart run flutter_native_splash:create`)
+# Gerekli dosya (isteğe bağlı orta amblem):
+#   - assets/branding/splash_emblem.png       (şeffaf zeminli minimal altın ayraç/kitap)
+# ---------------------------------------------------------------------------
+flutter_native_splash:
+  color: "#121A14"
+  color_dark: "#121A14"
+  # image: "assets/branding/splash_emblem.png"
+  android: true
+  ios: true
+  web: false
+  android_12:
+    color: "#121A14"
+    color_dark: "#121A14"
+    icon_background_color: "#121A14"
+    icon_background_color_dark: "#121A14"
+    # image: "assets/branding/splash_emblem.png"

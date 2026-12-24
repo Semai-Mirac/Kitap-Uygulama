@@ -1,17 +1,244 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{db}/documents {
+
+    // --- Yardımcı fonksiyonlar ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isFriendOf(ownerUid) {
+      return isSignedIn()
+        && exists(/databases/$(db)/documents/users/$(ownerUid)/friends/$(request.auth.uid));
+    }
+
+    function isBlockedBy(targetUid) {
+      return exists(/databases/$(db)/documents/users/$(targetUid)/blocked/$(request.auth.uid));
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data)
+        || data[field] == null
+        || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalInt(data, field, minVal, maxVal) {
+      return !(field in data)
+        || data[field] == null
+        || (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isValidOptionalTimestamp(data, field) {
+      return !(field in data)
+        || data[field] == null
+        || data[field] is timestamp;
+    }
+
+    function isValidBook(data) {
+      return data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 300
+        && isValidOptionalString(data, 'authors', 300)
+        && isValidOptionalString(data, 'cover', 1000)
+        && data.status in ['want_to_read', 'reading', 'read']
+        && data.visibility in ['private', 'friends', 'public']
+        && data.rating is int
+        && data.rating >= 0
+        && data.rating <= 5
+        && data.comment is string
+        && data.comment.size() <= 4000
+        && data.feelings is list
+        && data.feelings.size() <= 6
+        && isValidOptionalInt(data, 'pageCount', 1, 50000)
+        && isValidOptionalInt(data, 'currentPage', 0, 50000)
+        && isValidOptionalString(data, 'publishedDate', 40)
+        && isValidOptionalString(data, 'description', 10000)
+        && isValidOptionalTimestamp(data, 'startedAt')
+        && isValidOptionalTimestamp(data, 'finishedAt');
+    }
+
+    function isValidReview(data) {
+      return data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && isValidOptionalString(data, 'ownerName', 100)
+        && isValidOptionalString(data, 'ownerPhoto', 600)
+        && data.bookId is string
+        && data.bookId.size() >= 1
+        && data.bookId.size() <= 120
+        && data.bookTitle is string
+        && data.bookTitle.size() >= 1
+        && data.bookTitle.size() <= 300
+        && isValidOptionalString(data, 'bookAuthors', 300)
+        && isValidOptionalString(data, 'bookCover', 1000)
+        && data.visibility in ['friends', 'public']
+        && data.rating is int
+        && data.rating >= 0
+        && data.rating <= 5
+        && data.comment is string
+        && data.comment.size() <= 4000
+        && data.feelings is list
+        && data.feelings.size() <= 6;
+    }
+
+    // --- Kullanıcı profili ve sahip-özel alt koleksiyonlar ---
     match /users/{uid} {
-      allow read: if request.auth != null;
-      allow write: if request.auth.uid == uid;
-      match /friends/{f} { allow read, write: if request.auth.uid == uid; }
-      match /books/{id} {
-        allow write: if request.auth.uid == uid;
-        allow read: if request.auth.uid == uid
-          || resource.data.visibility == 'public'
-          || (resource.data.visibility == 'friends'
-              && exists(/databases/$(db)/documents/users/$(uid)/friends/$(request.auth.uid)));
+      allow read: if isSignedIn();
+      // E-posta sızıntısını önlemek için profil belgesinde `email` alanı yasaktır.
+      allow create, update: if isOwner(uid)
+        && !('email' in request.resource.data)
+        && isValidOptionalString(request.resource.data, 'name', 100)
+        && isValidOptionalString(request.resource.data, 'photo', 600)
+        && isValidOptionalString(request.resource.data, 'inviteCode', 16);
+      allow delete: if false;
+
+      // Kişisel kitaplar (özel notlar, sayfa ilerlemesi, tarihler) YALNIZCA sahibine açıktır.
+      match /books/{bookId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isValidBook(request.resource.data);
+
+        // Kitap alıntıları YALNIZCA sahibine açıktır.
+        match /quotes/{quoteId} {
+          allow read, delete: if isOwner(uid);
+          allow create, update: if isOwner(uid)
+            && request.resource.data.text is string
+            && request.resource.data.text.size() >= 1
+            && request.resource.data.text.size() <= 1500
+            && isValidOptionalInt(request.resource.data, 'page', 1, 50000);
+        }
       }
+
+      // Karşılıklı arkadaş listesi
+      match /friends/{friendUid} {
+        allow read: if isOwner(uid) || isOwner(friendUid);
+        allow create, update: if isSignedIn()
+          && !('email' in request.resource.data)
+          && request.resource.data.uid == friendUid
+          && isValidOptionalString(request.resource.data, 'name', 100)
+          && isValidOptionalString(request.resource.data, 'photo', 600)
+          && (
+            // İsteği kabul eden kullanıcı kendi listesine ekler:
+            (isOwner(uid)
+              && getAfter(/databases/$(db)/documents/friendRequests/$(friendUid)_$(uid)).data.status == 'accepted')
+            // Aynı WriteBatch içinde gönderenin listesine karşılıklı ekler:
+            || (isOwner(friendUid)
+              && getAfter(/databases/$(db)/documents/friendRequests/$(uid)_$(friendUid)).data.status == 'accepted')
+          );
+        allow delete: if isOwner(uid) || isOwner(friendUid);
+      }
+
+      // Engellenen kullanıcılar (UGC mağaza politikası)
+      match /blocked/{blockedUid} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && blockedUid != uid
+          && request.resource.data.blockedUid == blockedUid
+          && isValidOptionalString(request.resource.data, 'name', 100);
+      }
+    }
+
+    // --- Davet kodları (liste sorgusu kapalı; yalnızca tam kod ile tekil okuma) ---
+    match /inviteCodes/{code} {
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow create, update: if isSignedIn()
+        && code.size() >= 6
+        && code.size() <= 16
+        && !('email' in request.resource.data)
+        && request.resource.data.uid == request.auth.uid
+        && (resource == null || resource.data.uid == request.auth.uid)
+        && isValidOptionalString(request.resource.data, 'name', 100)
+        && isValidOptionalString(request.resource.data, 'photo', 600);
+      allow delete: if false;
+    }
+
+    // --- Arkadaşlık istekleri (`{fromUid}_{toUid}`) ---
+    match /friendRequests/{requestId} {
+      allow get: if isSignedIn()
+        && (resource == null
+            || resource.data.fromUid == request.auth.uid
+            || resource.data.toUid == request.auth.uid);
+      allow list: if isSignedIn()
+        && (resource.data.fromUid == request.auth.uid
+            || resource.data.toUid == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && !('email' in request.resource.data)
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.toUid is string
+        && request.resource.data.toUid != request.auth.uid
+        && requestId == request.auth.uid + '_' + request.resource.data.toUid
+        && request.resource.data.status == 'pending'
+        && !isBlockedBy(request.resource.data.toUid)
+        && isValidOptionalString(request.resource.data, 'fromName', 100)
+        && isValidOptionalString(request.resource.data, 'fromPhoto', 600)
+        && isValidOptionalString(request.resource.data, 'toName', 100)
+        && isValidOptionalString(request.resource.data, 'toPhoto', 600);
+
+      allow update: if isSignedIn()
+        && !('email' in request.resource.data)
+        && request.resource.data.fromUid == resource.data.fromUid
+        && request.resource.data.toUid == resource.data.toUid
+        && (
+          // Alıcı bekleyen isteği kabul veya reddeder:
+          (resource.data.toUid == request.auth.uid
+            && resource.data.status == 'pending'
+            && request.resource.data.status in ['accepted', 'rejected'])
+          // Gönderen reddedilmiş isteği yeniden gönderebilir:
+          || (resource.data.fromUid == request.auth.uid
+            && resource.data.status == 'rejected'
+            && request.resource.data.status == 'pending'
+            && !isBlockedBy(resource.data.toUid))
+        );
+
+      allow delete: if isSignedIn()
+        && (resource.data.fromUid == request.auth.uid
+            || resource.data.toUid == request.auth.uid);
+    }
+
+    // --- Paylaşılan kitap incelemeleri (`{uid}_{bookId}`) ---
+    match /reviews/{reviewId} {
+      allow read: if isSignedIn() && (
+        resource.data.ownerId == request.auth.uid
+        || resource.data.visibility == 'public'
+        || (resource.data.visibility == 'friends' && isFriendOf(resource.data.ownerId))
+      );
+
+      allow create, update: if isSignedIn()
+        && (resource == null || resource.data.ownerId == request.auth.uid)
+        && reviewId == request.auth.uid + '_' + request.resource.data.bookId
+        && isValidReview(request.resource.data);
+
+      // Sahibi silebilir; ayrıca private kayıt sırasında henüz var olmayan `{uid}_{bookId}`
+      // belgesine yapılan idempotent WriteBatch delete işlemine izin verilir.
+      allow delete: if isSignedIn() && (
+        (resource != null && resource.data.ownerId == request.auth.uid)
+        || (resource == null
+            && reviewId.size() > request.auth.uid.size() + 1
+            && reviewId[0:request.auth.uid.size() + 1] == request.auth.uid + '_')
+      );
+    }
+
+    // --- İçerik şikâyetleri (yalnızca oluşturma; istemci okuyamaz) ---
+    match /reports/{reportId} {
+      allow create: if isSignedIn()
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.targetOwnerId is string
+        && request.resource.data.targetOwnerId != request.auth.uid
+        && request.resource.data.reviewId is string
+        && request.resource.data.reviewId.size() >= 3
+        && request.resource.data.reviewId.size() <= 180
+        && request.resource.data.reason in ['spam', 'spoiler', 'offensive', 'other']
+        && isValidOptionalString(request.resource.data, 'note', 500);
+      allow read, update, delete: if false;
+    }
+
+    // --- Varsayılan olarak diğer tüm yolları reddet ---
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }
