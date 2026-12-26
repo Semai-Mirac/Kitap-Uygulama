@@ -2,22 +2,26 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/theme.dart';
 import '../models/book.dart';
 import '../models/quote.dart';
-import '../services.dart';
-import '../theme.dart';
+import '../services/book_repo.dart';
 import '../widgets/book_cover.dart';
 
 class DetailScreen extends StatefulWidget {
   final Book book;
   final bool isSaved;
   final Object? heroTag;
+  final Future<void> Function(Book book, Map<String, dynamic> data)? onSave;
+  final Stream<List<Quote>>? quotesStream;
 
   const DetailScreen(
     this.book, {
     super.key,
     this.isSaved = false,
     this.heroTag,
+    this.onSave,
+    this.quotesStream,
   });
 
   @override
@@ -25,21 +29,6 @@ class DetailScreen extends StatefulWidget {
 }
 
 class _DetailState extends State<DetailScreen> {
-  static const List<String> _trMonths = <String>[
-    'Ocak',
-    'Şubat',
-    'Mart',
-    'Nisan',
-    'Mayıs',
-    'Haziran',
-    'Temmuz',
-    'Ağustos',
-    'Eylül',
-    'Ekim',
-    'Kasım',
-    'Aralık',
-  ];
-
   late String status;
   late String vis;
   late int rating;
@@ -77,7 +66,7 @@ class _DetailState extends State<DetailScreen> {
     );
     _startedAt = widget.book.startedAt;
     _finishedAt = widget.book.finishedAt;
-    _quotesStream = Repo.watchQuotes(widget.book.id);
+    _quotesStream = widget.quotesStream ?? Repo.watchQuotes(widget.book.id);
   }
 
   @override
@@ -86,11 +75,6 @@ class _DetailState extends State<DetailScreen> {
     _currentPageController.dispose();
     _pageCountController.dispose();
     super.dispose();
-  }
-
-  static String _formatTrDate(DateTime date) {
-    final monthName = _trMonths[(date.month - 1).clamp(0, 11)];
-    return '${date.day} $monthName ${date.year}';
   }
 
   int? get _parsedCurrentPage {
@@ -230,7 +214,7 @@ class _DetailState extends State<DetailScreen> {
         currentPage: currentPage,
         pageCount: pageCount,
       );
-      await Repo.save(widget.book, data);
+      await (widget.onSave ?? Repo.save)(widget.book, data);
       if (!mounted) return;
       Navigator.popUntil(context, (r) => r.isFirst);
     } catch (e) {
@@ -649,7 +633,7 @@ class _DetailState extends State<DetailScreen> {
                   const SizedBox(height: 2),
                   Text(
                     value != null
-                        ? _formatTrDate(value)
+                        ? Book.formatTrDate(value)
                         : 'Tarih seç (isteğe bağlı)',
                     style: TextStyle(
                       color: value != null ? parchment : muted,
@@ -765,7 +749,7 @@ class _DetailState extends State<DetailScreen> {
                                 [
                                   if (quote.page != null) 'Sayfa ${quote.page}',
                                   if (quote.createdAt != null)
-                                    _formatTrDate(quote.createdAt!),
+                                    Book.formatTrDate(quote.createdAt!),
                                 ].join(' • '),
                                 style: const TextStyle(
                                   color: muted,

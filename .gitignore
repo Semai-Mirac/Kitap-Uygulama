@@ -87,10 +87,14 @@ app.*.symbols
 app.*.map.json
 android/app/debug-info/
 
-# --- Hassas yerel dosyalar ---
+# --- Hassas yerel dosyalar ve API anahtarları ---
 .env
 .env.*
 *.env
+dart_defines.json
+dart_defines.*.json
+*.dart-define*
+api_keys.json
 secrets/
 service-account*.json
 *-firebase-adminsdk-*.json
@@ -99,11 +103,17 @@ firebase-debug.log
 firestore-debug.log
 ui-debug.log
 
-# --- Firebase istemci yapılandırmaları (isteğe bağlı) ---
-# Bu dosyalar gizli anahtar DEĞİLDİR (güvenlik Firestore kuralları + App
-# Check ile sağlanır) ve CI derlemesi için genellikle repoda tutulur.
-# Repo herkese açıksa ve yine de dışarıda tutmak isterseniz yorumu kaldırın:
-# lib/firebase_options.dart
-# android/app/google-services.json
-# ios/Runner/GoogleService-Info.plist
-# ios/firebase_app_id_file.json
+# --- Yedekler ve arşivler ---
+_yedekler/
+*.zip
+*.rar
+*.7z
+*.bak
+
+# --- Firebase ve yerel istemci yapılandırmaları (Public repo için Git dışında tutulur) ---
+.firebaserc
+lib/firebase_options.dart
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist
+ios/firebase_app_id_file.json
+ios/Flutter/Secrets.xcconfig

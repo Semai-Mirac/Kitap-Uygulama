@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../core/theme.dart';
 import '../models/social.dart';
-import '../services.dart';
-import '../theme.dart';
+import '../services/social_repo.dart';
 import 'discover_screen.dart';
 import 'friends_screen.dart';
 import 'library_screen.dart';
+import 'profile_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -35,6 +36,7 @@ class _HomeScreenState extends State<HomeScreen> {
             onOpenFriendsTab: () => setState(() => _selectedIndex = 2),
           ),
           const FriendsScreen(),
+          const ProfileScreen(),
         ],
       ),
       bottomNavigationBar: StreamBuilder<List<FriendRequest>>(
@@ -71,6 +73,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 icon: buildFriendsIcon(Icons.people_outline),
                 selectedIcon: buildFriendsIcon(Icons.people),
                 label: 'Arkadaşlar',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.person_outline),
+                selectedIcon: Icon(Icons.person),
+                label: 'Profil',
               ),
             ],
           );

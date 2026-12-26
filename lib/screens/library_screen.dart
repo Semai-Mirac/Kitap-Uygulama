@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../core/theme.dart';
 import '../models/book.dart';
-import '../services.dart';
-import '../theme.dart';
+import '../services/auth_service.dart';
+import '../services/book_repo.dart';
 import '../widgets/book_tile.dart';
 import 'detail_screen.dart';
 import 'search_screen.dart';
@@ -407,9 +408,6 @@ class _Shelf extends StatefulWidget {
 }
 
 class _ShelfState extends State<_Shelf> with AutomaticKeepAliveClientMixin {
-  static const String _trAlphabet =
-      '0123456789abcçdefgğhıijklmnoöpqrsştuüvwxyz';
-
   late Stream<List<Book>> _stream;
 
   @override
@@ -427,31 +425,6 @@ class _ShelfState extends State<_Shelf> with AutomaticKeepAliveClientMixin {
     if (oldWidget.status != widget.status) {
       _stream = Repo.watch(widget.status);
     }
-  }
-
-  static int _compareTr(String a, String b) {
-    final la = Book.trLower(a.trim());
-    final lb = Book.trLower(b.trim());
-    final minLen = la.length < lb.length ? la.length : lb.length;
-    for (var i = 0; i < minLen; i++) {
-      if (la[i] == lb[i]) continue;
-      final ia = _trAlphabet.indexOf(la[i]);
-      final ib = _trAlphabet.indexOf(lb[i]);
-      if (ia != -1 && ib != -1) {
-        return ia.compareTo(ib);
-      }
-      return la[i].compareTo(lb[i]);
-    }
-    return la.length.compareTo(lb.length);
-  }
-
-  static int _compareRecent(Book a, Book b) {
-    final aTime = a.updatedAt;
-    final bTime = b.updatedAt;
-    if (aTime == null && bTime == null) return 0;
-    if (aTime == null) return 1;
-    if (bTime == null) return -1;
-    return bTime.compareTo(aTime);
   }
 
   List<Book> _applyFilterAndSort(List<Book> source) {
@@ -472,17 +445,11 @@ class _ShelfState extends State<_Shelf> with AutomaticKeepAliveClientMixin {
 
     switch (widget.sort) {
       case LibrarySort.recent:
-        filtered.sort(_compareRecent);
+        filtered.sort(Book.compareByUpdatedDesc);
       case LibrarySort.rating:
-        filtered.sort((a, b) {
-          final byRating = b.rating.compareTo(a.rating);
-          if (byRating != 0) return byRating;
-          final byRecent = _compareRecent(a, b);
-          if (byRecent != 0) return byRecent;
-          return _compareTr(a.title, b.title);
-        });
+        filtered.sort(Book.compareByRatingDesc);
       case LibrarySort.title:
-        filtered.sort((a, b) => _compareTr(a.title, b.title));
+        filtered.sort((a, b) => Book.compareTrText(a.title, b.title));
     }
 
     return filtered;

@@ -22,6 +22,7 @@ dependencies:
   google_sign_in: ^6.2.2
   google_fonts: ^6.2.1
   http: ^1.2.2
+  local_auth: 2.3.0
 
 dev_dependencies:
   flutter_test:
@@ -33,22 +34,21 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-  # Görseller hazır olduğunda açın:
-  # assets:
-  #   - assets/branding/
+  assets:
+    - assets/branding/app_icon.png
 
 # ---------------------------------------------------------------------------
 # Uygulama Simgesi Taslağı (`dart run flutter_launcher_icons`)
 # Gerekli dosyalar:
-#   - assets/branding/app_icon.png            (1024x1024, #121A14 zemin + #C9A45C ayraç/kitap)
-#   - assets/branding/app_icon_foreground.png (1024x1024, şeffaf zemin üzerinde altın amblem)
+#   - assets/branding/app_icon.png          (1024x1024, #121A14 zemin + #C9A45C ayraç/kitap)
+#   - assets/branding/app_icon_adaptive.png (1024x1024, şeffaf zemin üzerinde altın amblem)
 # ---------------------------------------------------------------------------
 flutter_launcher_icons:
   android: true
   ios: true
   image_path: "assets/branding/app_icon.png"
   adaptive_icon_background: "#121A14"
-  adaptive_icon_foreground: "assets/branding/app_icon_foreground.png"
+  adaptive_icon_foreground: "assets/branding/app_icon_adaptive.png"
   remove_alpha_ios: true
   min_sdk_android: 23
 

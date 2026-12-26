@@ -1,0 +1,7 @@
+# Google Play yayın imzası şablonu.
+# Bu dosyayı `android/key.properties` olarak kopyalayıp kendi değerlerinizi girin.
+# `android/key.properties` ve `*.jks` dosyaları `.gitignore` tarafından korunur.
+storePassword=BURAYA_KEYSTORE_SIFRESI
+keyPassword=BURAYA_KEY_SIFRESI
+keyAlias=upload
+storeFile=../upload-keystore.jks

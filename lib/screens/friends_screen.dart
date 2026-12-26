@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/theme.dart';
 import '../models/social.dart';
-import '../services.dart';
-import '../theme.dart';
+import '../services/social_repo.dart';
 
 class FriendsScreen extends StatefulWidget {
   const FriendsScreen({super.key});
@@ -28,7 +28,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
     super.initState();
     final uid = SocialRepo.currentUid;
     if (uid != null && uid.isNotEmpty) {
-      _myInviteCode = InviteCode.forUid(uid);
+      _myInviteCode = SocialRepo.cachedInviteCodeFor(uid);
       SocialRepo.syncUserProfile().then((synced) {
         if (mounted && synced != _myInviteCode) {
           setState(() => _myInviteCode = synced);

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/theme.dart';
 import '../models/book.dart';
-import '../theme.dart';
 
 class BookCover extends StatelessWidget {
   final String url;

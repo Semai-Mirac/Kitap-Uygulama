@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
@@ -8,9 +9,31 @@ class InviteCode {
 
   // Karıştırılan 0/O ve 1/I karakterleri hariç tutulmuştur (32 karakterli alfabe).
   static const String _alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  static final RegExp _validPattern =
+      RegExp(r'^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6,16}$');
 
-  /// Kullanıcı UID değerinden deterministik 8 karakterli davet kodu üretir.
-  static String forUid(String uid) {
+  /// Kriptografik olarak güvenli, UID'den tahmin edilemeyen 8 karakterli rastgele davet kodu üretir.
+  static String generateRandom({int length = 8, Random? random}) {
+    final safeLen = length.clamp(6, 16);
+    Random rng;
+    try {
+      rng = random ?? Random.secure();
+    } on UnsupportedError {
+      rng = Random();
+    }
+    final buffer = StringBuffer();
+    for (var i = 0; i < safeLen; i++) {
+      buffer.write(_alphabet[rng.nextInt(_alphabet.length)]);
+    }
+    return buffer.toString();
+  }
+
+  /// Normalize edilmiş kodun geçerli biçimde olup olmadığını doğrular.
+  static bool isValid(String code) => _validPattern.hasMatch(code);
+
+  /// Eski kayıtlarla geriye dönük temizlik uyumluluğu için UID tabanlı eski kod hesabı.
+  /// Yeni profillerde UID sızıntısını önlemek için `generateRandom()` kullanılır.
+  static String legacyForUid(String uid) {
     final bytes = utf8.encode('bir_kitap_bir_ben:$uid');
     var h1 = 0x811c9dc5;
     var h2 = 0x01000193;

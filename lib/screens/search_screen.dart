@@ -2,14 +2,28 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../core/theme.dart';
 import '../models/book.dart';
-import '../services.dart';
-import '../theme.dart';
+import '../services/book_repo.dart';
+import '../services/books_api.dart';
 import '../widgets/book_tile.dart';
 import 'detail_screen.dart';
 
+typedef BookSearchCallback = Future<List<Book>> Function(
+  String query, {
+  int startIndex,
+  int maxResults,
+});
+
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key});
+  final BookSearchCallback? searchBooks;
+  final Stream<Set<String>>? savedIdsStream;
+
+  const SearchScreen({
+    super.key,
+    this.searchBooks,
+    this.savedIdsStream,
+  });
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -36,7 +50,7 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   void initState() {
     super.initState();
-    _savedIdsSub = Repo.watchIds().listen(
+    _savedIdsSub = (widget.savedIdsStream ?? Repo.watchIds()).listen(
       (ids) {
         if (!mounted) return;
         setState(() => _savedIds = ids);
@@ -83,7 +97,8 @@ class _SearchScreenState extends State<SearchScreen> {
     });
 
     try {
-      final books = await BooksApi.search(
+      final searchFn = widget.searchBooks ?? BooksApi.search;
+      final books = await searchFn(
         query,
         startIndex: 0,
         maxResults: _pageSize,
@@ -122,7 +137,8 @@ class _SearchScreenState extends State<SearchScreen> {
     setState(() => _loadingMore = true);
 
     try {
-      final moreBooks = await BooksApi.search(
+      final searchFn = widget.searchBooks ?? BooksApi.search;
+      final moreBooks = await searchFn(
         _lastQuery,
         startIndex: _nextStartIndex,
         maxResults: _pageSize,

@@ -1,10 +1,17 @@
 import 'package:flutter/material.dart';
 
-import '../services.dart';
-import '../theme.dart';
+import '../core/theme.dart';
+import '../services/auth_service.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  final Future<void> Function()? onSignIn;
+  final VoidCallback? onEnterPreview;
+
+  const LoginScreen({
+    super.key,
+    this.onSignIn,
+    this.onEnterPreview,
+  });
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -17,7 +24,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      await Auth.signIn();
+      await (widget.onSignIn ?? Auth.signIn)();
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -50,40 +57,27 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             const SizedBox(width: 14),
             Container(
-              width: 54,
-              height: 68,
+              width: 82,
+              height: 82,
               decoration: BoxDecoration(
                 color: panel,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(8),
-                  bottom: Radius.circular(18),
-                ),
+                borderRadius: BorderRadius.circular(20),
                 border: Border.all(
                   color: gold.withValues(alpha: 0.65),
                   width: 1.1,
                 ),
               ),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Positioned(
-                    top: 0,
-                    right: 12,
-                    child: Icon(
-                      Icons.bookmark,
-                      size: 18,
-                      color: gold.withValues(alpha: 0.85),
-                    ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(19),
+                child: Image.asset(
+                  'assets/branding/app_icon.png',
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const Icon(
+                    Icons.auto_stories_outlined,
+                    color: parchment,
+                    size: 28,
                   ),
-                  const Padding(
-                    padding: EdgeInsets.only(top: 6),
-                    child: Icon(
-                      Icons.auto_stories_outlined,
-                      color: parchment,
-                      size: 24,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
             const SizedBox(width: 14),
@@ -207,6 +201,15 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                         ),
                       ),
+                      if (widget.onEnterPreview != null) ...[
+                        const SizedBox(height: 8),
+                        TextButton.icon(
+                          style: TextButton.styleFrom(foregroundColor: gold),
+                          onPressed: _busy ? null : widget.onEnterPreview,
+                          icon: const Icon(Icons.visibility_outlined, size: 17),
+                          label: const Text('Önizleme modunda uygulamayı keşfet'),
+                        ),
+                      ],
                       const SizedBox(height: 14),
                       Container(
                         padding: const EdgeInsets.symmetric(

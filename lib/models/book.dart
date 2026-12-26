@@ -22,6 +22,24 @@ class Book {
     'public',
   };
 
+  static const List<String> _trMonths = <String>[
+    'Ocak',
+    'Şubat',
+    'Mart',
+    'Nisan',
+    'Mayıs',
+    'Haziran',
+    'Temmuz',
+    'Ağustos',
+    'Eylül',
+    'Ekim',
+    'Kasım',
+    'Aralık',
+  ];
+
+  static const String _trAlphabet =
+      '0123456789abcçdefgğhıijklmnoöpqrsştuüvwxyz';
+
   final String id;
   final String title;
   final String authors;
@@ -66,12 +84,57 @@ class Book {
     return match != null ? match.group(1) : raw;
   }
 
+  /// Tarihi Türkçe okunabilir biçime dönüştürür (örn. "25 Aralık 2026").
+  static String formatTrDate(DateTime date) {
+    final monthName = _trMonths[(date.month - 1).clamp(0, 11)];
+    return '${date.day} $monthName ${date.year}';
+  }
+
+  /// Türkçe alfabe sırasına göre iki metni karşılaştırır (`C < Ç < D`, `I < İ`, `O < Ö`, `S < Ş`, `U < Ü`).
+  static int compareTrText(String a, String b) {
+    final la = trLower(a.trim());
+    final lb = trLower(b.trim());
+    final minLen = la.length < lb.length ? la.length : lb.length;
+    for (var i = 0; i < minLen; i++) {
+      if (la[i] == lb[i]) continue;
+      final ia = _trAlphabet.indexOf(la[i]);
+      final ib = _trAlphabet.indexOf(lb[i]);
+      if (ia != -1 && ib != -1) {
+        return ia.compareTo(ib);
+      }
+      return la[i].compareTo(lb[i]);
+    }
+    return la.length.compareTo(lb.length);
+  }
+
+  /// `updatedAt` alanına göre yeniden eskiye sıralar (`null` tarihli kayıtlar sona yerleşir).
+  static int compareByUpdatedDesc(Book a, Book b) {
+    final aTime = a.updatedAt;
+    final bTime = b.updatedAt;
+    if (aTime == null && bTime == null) return 0;
+    if (aTime == null) return 1;
+    if (bTime == null) return -1;
+    return bTime.compareTo(aTime);
+  }
+
+  /// Puana göre yüksekten düşüğe; eşitlikte son güncellenene ve başlığa göre sıralar.
+  static int compareByRatingDesc(Book a, Book b) {
+    final byRating = b.rating.compareTo(a.rating);
+    if (byRating != 0) return byRating;
+    final byRecent = compareByUpdatedDesc(a, b);
+    if (byRecent != 0) return byRecent;
+    return compareTrText(a.title, b.title);
+  }
+
   /// Google Books açıklamalarındaki HTML etiketlerini ve varlıklarını temizler.
   static String stripHtml(String? raw) {
     if (raw == null || raw.trim().isEmpty) return '';
     var text = raw
         .replaceAll(RegExp(r'<\s*br\s*/?\s*>', caseSensitive: false), '\n')
-        .replaceAll(RegExp(r'</\s*(p|div|h[1-6])\s*>', caseSensitive: false), '\n\n')
+        .replaceAll(
+          RegExp(r'</\s*(p|div|h[1-6])\s*>', caseSensitive: false),
+          '\n\n',
+        )
         .replaceAll(RegExp(r'<\s*li\s*>', caseSensitive: false), '\n• ')
         .replaceAll(RegExp(r'<[^>]*>'), '');
 
@@ -106,14 +169,21 @@ class Book {
     return text;
   }
 
-  /// Kapak adresini güvenli HTTPS biçimine dönüştürür.
+  /// Kapak ve profil görsel adreslerini güvenli HTTPS biçimine dönüştürür;
+  /// HTTPS dışındaki (`file:`, `javascript:`, `data:` vb.) veya geçersiz şemaları reddeder.
   static String normalizeCoverUrl(String? raw) {
     final trimmed = (raw ?? '').trim();
     if (trimmed.isEmpty) return '';
-    if (trimmed.toLowerCase().startsWith('http://')) {
-      return 'https://${trimmed.substring(7)}';
+    final upgraded = trimmed.toLowerCase().startsWith('http://')
+        ? 'https://${trimmed.substring(7)}'
+        : trimmed;
+    final uri = Uri.tryParse(upgraded);
+    if (uri == null ||
+        uri.scheme.toLowerCase() != 'https' ||
+        uri.host.trim().isEmpty) {
+      return '';
     }
-    return trimmed;
+    return upgraded;
   }
 
   /// Türkçe karakter duyarlı küçük harf dönüşümü (arama ve sıralama için).
@@ -203,8 +273,58 @@ class Book {
     );
   }
 
+  /// Open Library (`openlibrary.org/search.json`) arama öğesinden güvenli `Book` üretir.
+  factory Book.fromOpenLibrary(Map<String, dynamic> doc) {
+    final rawTitle = (doc['title']?.toString() ?? '').trim();
+    final title = rawTitle.isEmpty ? 'Adsız' : rawTitle;
+
+    final rawAuthors = doc['author_name'];
+    final authors = rawAuthors is Iterable
+        ? rawAuthors
+            .where((e) => e != null)
+            .map((e) => e.toString().trim())
+            .where((s) => s.isNotEmpty)
+            .join(', ')
+        : '';
+
+    final coverId = _parsePositiveInt(doc['cover_i']);
+    final coverUrl = coverId != null
+        ? 'https://covers.openlibrary.org/b/id/$coverId-M.jpg'
+        : '';
+
+    // Open Library key örn. "/works/OL45804W" -> Firestore belge yolu için "/" temizlenir.
+    final rawKey = (doc['key']?.toString() ?? '')
+        .trim()
+        .replaceFirst(RegExp(r'^/works/'), '')
+        .replaceAll(RegExp(r'[^A-Za-z0-9_\-]'), '_');
+    final safeId = rawKey.isNotEmpty
+        ? 'ol_$rawKey'
+        : 'ol_${('$title|$authors').hashCode.toUnsigned(32)}';
+
+    return Book(
+      id: safeId,
+      title: title,
+      authors: authors,
+      cover: coverUrl,
+      pageCount: _parsePositiveInt(doc['number_of_pages_median']),
+      publishedDate: _parseOptionalText(doc['first_publish_year']),
+    );
+  }
+
   factory Book.fromDoc(DocumentSnapshot<Map<String, dynamic>> d) {
-    final m = d.data() ?? const <String, dynamic>{};
+    return Book.fromMap(
+      d.id,
+      d.data(),
+      hasPendingWrites: d.metadata.hasPendingWrites,
+    );
+  }
+
+  factory Book.fromMap(
+    String rawDocId,
+    Map<String, dynamic>? rawMap, {
+    bool hasPendingWrites = false,
+  }) {
+    final m = rawMap ?? const <String, dynamic>{};
 
     final rawTitle = (m['title']?.toString() ?? '').trim();
     final rawStatus = (m['status']?.toString() ?? '').trim();
@@ -220,7 +340,7 @@ class Book {
             .toList(growable: false)
         : const <String>[];
 
-    final docId = d.id.trim();
+    final docId = rawDocId.trim();
 
     return Book(
       id: docId.isNotEmpty ? docId : 'doc_${rawTitle.hashCode.toUnsigned(32)}',
@@ -235,7 +355,7 @@ class Book {
       feelings: feelings,
       updatedAt:
           _parseDate(m['updatedAt']) ??
-          (d.metadata.hasPendingWrites ? DateTime.now() : null),
+          (hasPendingWrites ? DateTime.now() : null),
       pageCount: _parsePositiveInt(m['pageCount']),
       currentPage: _parsePositiveInt(m['currentPage'], allowZero: true),
       publishedDate: _parseOptionalText(m['publishedDate']),
@@ -292,7 +412,8 @@ class Book {
       pageCount: clearPageCount ? null : (pageCount ?? this.pageCount),
       currentPage: clearCurrentPage ? null : (currentPage ?? this.currentPage),
       publishedDate: publishedDate ?? this.publishedDate,
-      description: description != null ? stripHtml(description) : this.description,
+      description:
+          description != null ? stripHtml(description) : this.description,
       startedAt: clearStartedAt ? null : (startedAt ?? this.startedAt),
       finishedAt: clearFinishedAt ? null : (finishedAt ?? this.finishedAt),
     );

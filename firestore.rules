@@ -20,10 +20,22 @@ service cloud.firestore {
       return exists(/databases/$(db)/documents/users/$(targetUid)/blocked/$(request.auth.uid));
     }
 
+    function hasBlocked(targetUid) {
+      return exists(/databases/$(db)/documents/users/$(request.auth.uid)/blocked/$(targetUid));
+    }
+
     function isValidOptionalString(data, field, maxLen) {
       return !(field in data)
         || data[field] == null
         || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalHttpsUrl(data, field, maxLen) {
+      return !(field in data)
+        || data[field] == null
+        || (data[field] is string
+            && data[field].size() <= maxLen
+            && (data[field] == '' || data[field].matches('^https://.+')));
     }
 
     function isValidOptionalInt(data, field, minVal, maxVal) {
@@ -39,11 +51,16 @@ service cloud.firestore {
     }
 
     function isValidBook(data) {
-      return data.title is string
+      return data.keys().hasOnly([
+          'title', 'authors', 'cover', 'status', 'visibility',
+          'rating', 'comment', 'feelings', 'pageCount', 'currentPage',
+          'publishedDate', 'description', 'startedAt', 'finishedAt', 'updatedAt'
+        ])
+        && data.title is string
         && data.title.size() >= 1
         && data.title.size() <= 300
         && isValidOptionalString(data, 'authors', 300)
-        && isValidOptionalString(data, 'cover', 1000)
+        && isValidOptionalHttpsUrl(data, 'cover', 1000)
         && data.status in ['want_to_read', 'reading', 'read']
         && data.visibility in ['private', 'friends', 'public']
         && data.rating is int
@@ -58,14 +75,20 @@ service cloud.firestore {
         && isValidOptionalString(data, 'publishedDate', 40)
         && isValidOptionalString(data, 'description', 10000)
         && isValidOptionalTimestamp(data, 'startedAt')
-        && isValidOptionalTimestamp(data, 'finishedAt');
+        && isValidOptionalTimestamp(data, 'finishedAt')
+        && isValidOptionalTimestamp(data, 'updatedAt');
     }
 
     function isValidReview(data) {
-      return data.ownerId is string
+      return data.keys().hasOnly([
+          'ownerId', 'ownerName', 'ownerPhoto', 'bookId',
+          'bookTitle', 'bookAuthors', 'bookCover', 'visibility',
+          'rating', 'comment', 'feelings', 'updatedAt'
+        ])
+        && data.ownerId is string
         && data.ownerId == request.auth.uid
         && isValidOptionalString(data, 'ownerName', 100)
-        && isValidOptionalString(data, 'ownerPhoto', 600)
+        && isValidOptionalHttpsUrl(data, 'ownerPhoto', 600)
         && data.bookId is string
         && data.bookId.size() >= 1
         && data.bookId.size() <= 120
@@ -73,7 +96,7 @@ service cloud.firestore {
         && data.bookTitle.size() >= 1
         && data.bookTitle.size() <= 300
         && isValidOptionalString(data, 'bookAuthors', 300)
-        && isValidOptionalString(data, 'bookCover', 1000)
+        && isValidOptionalHttpsUrl(data, 'bookCover', 1000)
         && data.visibility in ['friends', 'public']
         && data.rating is int
         && data.rating >= 0
@@ -81,19 +104,33 @@ service cloud.firestore {
         && data.comment is string
         && data.comment.size() <= 4000
         && data.feelings is list
-        && data.feelings.size() <= 6;
+        && data.feelings.size() <= 6
+        && isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    // Bir arkadaşlık isteğinin tam bu atomik işlemde `pending` -> `accepted` geçişi yaptığını doğrular.
+    // Böylece daha önce kabul edilmiş eski bir istek, arkadaşlıktan çıkarma veya engelleme sonrasında
+    // kötü niyetli istemci tarafından tekrar kullanılamaz (replay koruması).
+    function isAcceptingPendingRequest(reqId) {
+      return exists(/databases/$(db)/documents/friendRequests/$(reqId))
+        && get(/databases/$(db)/documents/friendRequests/$(reqId)).data.status == 'pending'
+        && getAfter(/databases/$(db)/documents/friendRequests/$(reqId)).data.status == 'accepted';
     }
 
     // --- Kullanıcı profili ve sahip-özel alt koleksiyonlar ---
     match /users/{uid} {
-      allow read: if isSignedIn();
+      // Kullanıcı listeleme ve `inviteCode` sızıntısını önlemek için yalnızca sahibi okuyabilir.
+      allow read: if isOwner(uid);
       // E-posta sızıntısını önlemek için profil belgesinde `email` alanı yasaktır.
       allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['name', 'photo', 'inviteCode', 'updatedAt'])
         && !('email' in request.resource.data)
         && isValidOptionalString(request.resource.data, 'name', 100)
-        && isValidOptionalString(request.resource.data, 'photo', 600)
-        && isValidOptionalString(request.resource.data, 'inviteCode', 16);
-      allow delete: if false;
+        && isValidOptionalHttpsUrl(request.resource.data, 'photo', 600)
+        && isValidOptionalString(request.resource.data, 'inviteCode', 16)
+        && isValidOptionalTimestamp(request.resource.data, 'updatedAt');
+      // Hesap silme akışında kullanıcının kendi profil belgesini silebilmesi için:
+      allow delete: if isOwner(uid);
 
       // Kişisel kitaplar (özel notlar, sayfa ilerlemesi, tarihler) YALNIZCA sahibine açıktır.
       match /books/{bookId} {
@@ -104,10 +141,12 @@ service cloud.firestore {
         match /quotes/{quoteId} {
           allow read, delete: if isOwner(uid);
           allow create, update: if isOwner(uid)
+            && request.resource.data.keys().hasOnly(['text', 'page', 'createdAt'])
             && request.resource.data.text is string
             && request.resource.data.text.size() >= 1
             && request.resource.data.text.size() <= 1500
-            && isValidOptionalInt(request.resource.data, 'page', 1, 50000);
+            && isValidOptionalInt(request.resource.data, 'page', 1, 50000)
+            && isValidOptionalTimestamp(request.resource.data, 'createdAt');
         }
       }
 
@@ -115,17 +154,22 @@ service cloud.firestore {
       match /friends/{friendUid} {
         allow read: if isOwner(uid) || isOwner(friendUid);
         allow create, update: if isSignedIn()
+          && friendUid != uid
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'photo', 'createdAt'])
           && !('email' in request.resource.data)
           && request.resource.data.uid == friendUid
+          && !isBlockedBy(uid)
+          && !isBlockedBy(friendUid)
+          && !hasBlocked(uid)
+          && !hasBlocked(friendUid)
           && isValidOptionalString(request.resource.data, 'name', 100)
-          && isValidOptionalString(request.resource.data, 'photo', 600)
+          && isValidOptionalHttpsUrl(request.resource.data, 'photo', 600)
+          && isValidOptionalTimestamp(request.resource.data, 'createdAt')
           && (
-            // İsteği kabul eden kullanıcı kendi listesine ekler:
-            (isOwner(uid)
-              && getAfter(/databases/$(db)/documents/friendRequests/$(friendUid)_$(uid)).data.status == 'accepted')
+            // İsteği kabul eden kullanıcı kendi listesine ekler (`pending` -> `accepted` atomik geçişi):
+            (isOwner(uid) && isAcceptingPendingRequest(friendUid + '_' + uid))
             // Aynı WriteBatch içinde gönderenin listesine karşılıklı ekler:
-            || (isOwner(friendUid)
-              && getAfter(/databases/$(db)/documents/friendRequests/$(uid)_$(friendUid)).data.status == 'accepted')
+            || (isOwner(friendUid) && isAcceptingPendingRequest(uid + '_' + friendUid))
           );
         allow delete: if isOwner(uid) || isOwner(friendUid);
       }
@@ -135,8 +179,10 @@ service cloud.firestore {
         allow read, delete: if isOwner(uid);
         allow create, update: if isOwner(uid)
           && blockedUid != uid
+          && request.resource.data.keys().hasOnly(['blockedUid', 'name', 'createdAt'])
           && request.resource.data.blockedUid == blockedUid
-          && isValidOptionalString(request.resource.data, 'name', 100);
+          && isValidOptionalString(request.resource.data, 'name', 100)
+          && isValidOptionalTimestamp(request.resource.data, 'createdAt');
       }
     }
 
@@ -147,12 +193,17 @@ service cloud.firestore {
       allow create, update: if isSignedIn()
         && code.size() >= 6
         && code.size() <= 16
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'photo', 'updatedAt'])
         && !('email' in request.resource.data)
         && request.resource.data.uid == request.auth.uid
         && (resource == null || resource.data.uid == request.auth.uid)
         && isValidOptionalString(request.resource.data, 'name', 100)
-        && isValidOptionalString(request.resource.data, 'photo', 600);
-      allow delete: if false;
+        && isValidOptionalHttpsUrl(request.resource.data, 'photo', 600)
+        && isValidOptionalTimestamp(request.resource.data, 'updatedAt');
+      // Hesap silme veya kod yenileme sırasında kullanıcının kendi davet kodunu temizleyebilmesi için:
+      allow delete: if isSignedIn()
+        && resource != null
+        && resource.data.uid == request.auth.uid;
     }
 
     // --- Arkadaşlık istekleri (`{fromUid}_{toUid}`) ---
@@ -166,6 +217,10 @@ service cloud.firestore {
             || resource.data.toUid == request.auth.uid);
 
       allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly([
+          'fromUid', 'toUid', 'fromName', 'fromPhoto',
+          'toName', 'toPhoto', 'status', 'createdAt', 'updatedAt'
+        ])
         && !('email' in request.resource.data)
         && request.resource.data.fromUid == request.auth.uid
         && request.resource.data.toUid is string
@@ -173,30 +228,53 @@ service cloud.firestore {
         && requestId == request.auth.uid + '_' + request.resource.data.toUid
         && request.resource.data.status == 'pending'
         && !isBlockedBy(request.resource.data.toUid)
+        && !hasBlocked(request.resource.data.toUid)
         && isValidOptionalString(request.resource.data, 'fromName', 100)
-        && isValidOptionalString(request.resource.data, 'fromPhoto', 600)
+        && isValidOptionalHttpsUrl(request.resource.data, 'fromPhoto', 600)
         && isValidOptionalString(request.resource.data, 'toName', 100)
-        && isValidOptionalString(request.resource.data, 'toPhoto', 600);
+        && isValidOptionalHttpsUrl(request.resource.data, 'toPhoto', 600)
+        && isValidOptionalTimestamp(request.resource.data, 'createdAt')
+        && isValidOptionalTimestamp(request.resource.data, 'updatedAt');
 
       allow update: if isSignedIn()
+        && request.resource.data.keys().hasOnly([
+          'fromUid', 'toUid', 'fromName', 'fromPhoto',
+          'toName', 'toPhoto', 'status', 'createdAt', 'updatedAt'
+        ])
         && !('email' in request.resource.data)
         && request.resource.data.fromUid == resource.data.fromUid
         && request.resource.data.toUid == resource.data.toUid
+        && isValidOptionalString(request.resource.data, 'fromName', 100)
+        && isValidOptionalHttpsUrl(request.resource.data, 'fromPhoto', 600)
+        && isValidOptionalString(request.resource.data, 'toName', 100)
+        && isValidOptionalHttpsUrl(request.resource.data, 'toPhoto', 600)
+        && isValidOptionalTimestamp(request.resource.data, 'createdAt')
+        && isValidOptionalTimestamp(request.resource.data, 'updatedAt')
         && (
-          // Alıcı bekleyen isteği kabul veya reddeder:
+          // Alıcı bekleyen isteği kabul veya reddeder (engelleme yoksa):
           (resource.data.toUid == request.auth.uid
             && resource.data.status == 'pending'
-            && request.resource.data.status in ['accepted', 'rejected'])
-          // Gönderen reddedilmiş isteği yeniden gönderebilir:
+            && request.resource.data.status in ['accepted', 'rejected']
+            && !isBlockedBy(resource.data.fromUid)
+            && !hasBlocked(resource.data.fromUid))
+          // Gönderen reddedilmiş veya arkadaşlık sonlandırılmış eski isteği yeniden gönderebilir:
           || (resource.data.fromUid == request.auth.uid
-            && resource.data.status == 'rejected'
+            && resource.data.status in ['rejected', 'accepted']
             && request.resource.data.status == 'pending'
-            && !isBlockedBy(resource.data.toUid))
+            && !isBlockedBy(resource.data.toUid)
+            && !hasBlocked(resource.data.toUid)
+            && !exists(/databases/$(db)/documents/users/$(request.auth.uid)/friends/$(resource.data.toUid)))
         );
 
-      allow delete: if isSignedIn()
-        && (resource.data.fromUid == request.auth.uid
-            || resource.data.toUid == request.auth.uid);
+      allow delete: if isSignedIn() && (
+        (resource != null
+          && (resource.data.fromUid == request.auth.uid
+              || resource.data.toUid == request.auth.uid))
+        || (resource == null
+          && requestId.size() > request.auth.uid.size() + 1
+          && (requestId[0:request.auth.uid.size() + 1] == request.auth.uid + '_'
+              || requestId[requestId.size() - request.auth.uid.size() - 1:requestId.size()] == '_' + request.auth.uid))
+      );
     }
 
     // --- Paylaşılan kitap incelemeleri (`{uid}_{bookId}`) ---
@@ -225,14 +303,20 @@ service cloud.firestore {
     // --- İçerik şikâyetleri (yalnızca oluşturma; istemci okuyamaz) ---
     match /reports/{reportId} {
       allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly([
+          'reporterId', 'targetOwnerId', 'reviewId',
+          'bookId', 'reason', 'note', 'createdAt'
+        ])
         && request.resource.data.reporterId == request.auth.uid
         && request.resource.data.targetOwnerId is string
         && request.resource.data.targetOwnerId != request.auth.uid
         && request.resource.data.reviewId is string
         && request.resource.data.reviewId.size() >= 3
         && request.resource.data.reviewId.size() <= 180
+        && isValidOptionalString(request.resource.data, 'bookId', 120)
         && request.resource.data.reason in ['spam', 'spoiler', 'offensive', 'other']
-        && isValidOptionalString(request.resource.data, 'note', 500);
+        && isValidOptionalString(request.resource.data, 'note', 500)
+        && isValidOptionalTimestamp(request.resource.data, 'createdAt');
       allow read, update, delete: if false;
     }
 

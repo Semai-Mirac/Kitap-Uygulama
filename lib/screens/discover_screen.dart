@@ -2,11 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../core/theme.dart';
 import '../models/book.dart';
 import '../models/review.dart';
 import '../models/social.dart';
-import '../services.dart';
-import '../theme.dart';
+import '../services/book_repo.dart';
+import '../services/social_repo.dart';
 import '../widgets/book_cover.dart';
 import 'detail_screen.dart';
 
@@ -184,26 +185,38 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                     ),
                     const SizedBox(height: 8),
                     for (final item in reasons)
-                      RadioListTile<String>(
-                        value: item.key,
-                        groupValue: selectedReason,
-                        activeColor: gold,
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                        title: Text(
-                          item.label,
-                          style: const TextStyle(
-                            color: parchment,
-                            fontSize: 13.5,
+                      InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: sending
+                            ? null
+                            : () => setDialogState(
+                                  () => selectedReason = item.key,
+                                ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 7),
+                          child: Row(
+                            children: [
+                              Icon(
+                                selectedReason == item.key
+                                    ? Icons.radio_button_checked
+                                    : Icons.radio_button_unchecked,
+                                size: 20,
+                                color:
+                                    selectedReason == item.key ? gold : muted,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  item.label,
+                                  style: const TextStyle(
+                                    color: parchment,
+                                    fontSize: 13.5,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        onChanged: sending
-                            ? null
-                            : (val) {
-                                if (val != null) {
-                                  setDialogState(() => selectedReason = val);
-                                }
-                              },
                       ),
                     const SizedBox(height: 8),
                     TextField(
